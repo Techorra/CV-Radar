@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cv-radar"
+version = "0.1.0"
+description = "Screen PDF CVs against a hiring ad image with a LangChain agent on OpenRouter free models."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "langchain>=1.7,<2",
+    "langchain-openrouter>=0.3,<0.4",
+    "httpx>=0.27",
+    "pydantic>=2.7,<3",
+    "pypdf>=5",
+    "pillow>=10",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "reportlab>=4"]
+
+[project.scripts]
+cv-radar = "cv_radar.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
