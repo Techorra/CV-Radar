@@ -154,3 +154,7 @@ python -m pytest
 ```
 
 Run these with the virtual environment's Python. Tests run offline and need no API keys.
+
+## License
+
+[MIT](LICENSE)
