@@ -54,6 +54,7 @@ class FakeOpenRouter:
         self.failures = {}  # key -> (status, message)
         self.overrides = {}  # filename -> evaluation changes
         self.omit_in_batches = set()
+        self.ad_text = "Python developer\nTARGET_LOCATION: Islamabad"
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -82,7 +83,7 @@ class FakeOpenRouter:
             return status, {"error": {"code": status, "message": message}}
         messages = body["messages"]
         if not body.get("tools"):
-            return 200, self.completion(content="Python developer, Islamabad")
+            return 200, self.completion(content=self.ad_text)
         tool_results = [m for m in messages if m["role"] == "tool"]
         if not tool_results:
             return 200, self.completion(
@@ -282,17 +283,40 @@ def test_changed_ad_starts_fresh_and_keeps_old_results(workspace, api):
     assert len(list((workspace / "outputs").glob("all.*.json"))) == 1
 
 
-def test_location_is_configurable_and_optional(workspace, api):
+def test_ad_location_is_the_default(workspace, api):
     make_cv(workspace / "CVs" / "a.pdf", "Person A")
-    api.overrides["a.pdf"] = {"location": "Lahore", "is_near_target_location": False}
-    assert make_screener(workspace, target_location="Islamabad").run().shortlisted == 0
-    assert "The target location is: Islamabad." in json.dumps(api.calls[0][1])
+    api.ad_text = "Python developer\n**TARGET_LOCATION:** Lahore"
+    summary = make_screener(workspace, target_location="").run()
+    assert (summary.target_location, summary.shortlisted) == ("Lahore", 1)
+    assert "Target location: Lahore" in json.dumps(api.calls[-1][1]["messages"])
 
     api.calls.clear()
-    summary = make_screener(workspace, target_location=None).run()  # changed, so scored again
-    assert (summary.evaluated, summary.shortlisted) == (1, 1)
+    assert make_screener(workspace, target_location=None).run().reused == 1
+    assert not api.calls
+
+
+@pytest.mark.parametrize("setting, target", [("Islamabad", "Islamabad"), ("Anywhere", None)])
+def test_setting_overrides_the_ad(workspace, api, setting, target):
+    make_cv(workspace / "CVs" / "a.pdf", "Person A")
+    api.ad_text = "Python developer\nTARGET_LOCATION: Lahore"
+    api.overrides["a.pdf"] = {"is_near_target_location": False}
+    make_screener(workspace, target_location=None).run()
+    api.calls.clear()
+
+    summary = make_screener(workspace, target_location=setting).run()  # scored again
+    assert (summary.evaluated, summary.target_location) == (1, target)
+    assert summary.shortlisted == (0 if target else 1)
     assert len(api.calls) == 3  # the ad transcription is reused
     assert len(list((workspace / "outputs").glob("all.*.json"))) == 1
+
+
+@pytest.mark.parametrize("ad_text", ["Developer\nTARGET_LOCATION: NONE", "Developer"])
+def test_ad_without_a_location_accepts_anywhere(workspace, api, ad_text):
+    make_cv(workspace / "CVs" / "a.pdf", "Person A")
+    api.ad_text = ad_text
+    api.overrides["a.pdf"] = {"is_near_target_location": False}
+    summary = make_screener(workspace, target_location=None).run()
+    assert (summary.target_location, summary.shortlisted) == (None, 1)
 
 
 def test_unclear_answer_does_not_pass_a_required_location():

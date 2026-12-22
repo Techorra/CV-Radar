@@ -25,7 +25,7 @@ from .key_rotator import (
     load_api_keys,
     redact,
 )
-from .tools import InputError
+from .tools import ANYWHERE, InputError
 
 
 def _batch_size(value: str) -> int:
@@ -44,8 +44,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ad-image", type=Path, help="use this ad image instead of --ad-dir")
     parser.add_argument(
         "--location",
-        help="shortlist only people in or near this place, such as 'Berlin' or 'Leeds or York'; "
-        "default: CV_RADAR_LOCATION from .env, or anywhere if that is not set",
+        help="shortlist only people in or near this place, such as 'Berlin' or 'Leeds or York', "
+        "or 'anywhere'; default: CV_RADAR_LOCATION from .env, else the location in the ad",
     )
     parser.add_argument("--model", default=DEFAULT_MODEL, help="default: %(default)s")
     parser.add_argument(
@@ -75,6 +75,7 @@ def _print_summary(summary: ScreeningSummary, args: argparse.Namespace) -> None:
         print(f"  Needs manual review: {name}: {why}")
     for name in summary.failed:
         print(f"  Not evaluated, will retry next run: {name}")
+    print(f"Target location: {summary.target_location or ANYWHERE}")
     print(f"Shortlisted: {summary.shortlisted} -> {args.output_csv}")
     print(f"All evaluations -> {args.output_json}")
 
@@ -93,7 +94,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         keys = load_api_keys(args.api_keys)
         location = os.environ.get("CV_RADAR_LOCATION") if args.location is None else args.location
-        print(f"Target location: {(location or '').strip() or 'anywhere'}")
         fallbacks = [m.strip() for m in args.fallback_models.split(",") if m.strip()]
         summary = Screener(
             FailoverRunner(KeyRotator(keys), [args.model, *fallbacks]),

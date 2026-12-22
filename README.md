@@ -2,8 +2,8 @@
 
 Drop a hiring ad image into `ad/` and PDF CVs into `CVs/`. A LangChain agent reads the ad,
 scores every CV against it using free OpenRouter models, and writes a shortlist CSV of the
-strong matches. It works for any job, and can limit the shortlist to people near a place you
-choose.
+strong matches. It works for any job, and limits the shortlist to people near the job, or near a
+place you choose.
 
 ## Setup
 
@@ -32,11 +32,17 @@ Open `.env` and fill it in:
 OPENROUTER_API_KEY_1=sk-or-v1-...
 OPENROUTER_API_KEY_2=
 OPENROUTER_API_KEY_3=
-CV_RADAR_LOCATION=Berlin
+CV_RADAR_LOCATION=
 ```
 
-One key is enough; the others are backups. Leave `CV_RADAR_LOCATION` blank to accept people
-from anywhere. It can name several places, such as `Leeds or York`.
+One key is enough; the others are backups. Leave `CV_RADAR_LOCATION` blank to use the
+location in the ad, or set it yourself:
+
+| `CV_RADAR_LOCATION` | Who can be shortlisted |
+| --- | --- |
+| blank | People in or near the ad's location; anywhere if the ad gives none or is fully remote |
+| `Berlin` or `Leeds or York` | People in or near those places, whatever the ad says |
+| `anywhere` | People from anywhere |
 
 ## Run
 
@@ -73,7 +79,7 @@ Add any of these to the command, for example `--location "Berlin"`:
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `--location` | `CV_RADAR_LOCATION` in `.env` | Shortlist only people in or near this place; `""` for anywhere |
+| `--location` | `CV_RADAR_LOCATION`, else the ad | Shortlist only people in or near this place, or `anywhere` |
 | `--cv-dir` | `CVs` | Folder of PDF CVs, including subfolders |
 | `--ad-dir` | `ad` | Folder holding the ad; the newest image is used |
 | `--ad-image` | | Use this exact image instead |
@@ -96,7 +102,7 @@ applies the rules:
 
 - its tier is `Perfect Match` or `Strong Match`
 - its score is at least 75
-- its stated current location is in or near your target location, if you set one
+- its stated current location is in or near the target location, if there is one
 
 Rows are sorted by score, with one row per person (matched on email or phone).
 

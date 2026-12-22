@@ -6,6 +6,7 @@ import base64
 import hashlib
 import io
 import logging
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -19,6 +20,8 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 MAX_IMAGE_SIDE = 2000
 MAX_CV_CHARS = 15_000
 MIN_CV_CHARS = 50
+#: Location setting that turns the location filter off.
+ANYWHERE = "anywhere"
 
 
 class InputError(ValueError):
@@ -113,6 +116,25 @@ def read_cv_text(cv_dir: Path, filename: str) -> str:
     return text
 
 
+def split_ad_location(transcription: str) -> tuple[str, str]:
+    """Separate the ad text from its TARGET_LOCATION line; the location may be empty."""
+    pattern = r"^\W*TARGET_LOCATION\W*:(.*)$"
+    lines = re.findall(pattern, transcription, flags=re.MULTILINE)
+    if not lines:
+        logger.warning("The model did not report a job location for the ad.")
+        return transcription, ""
+    location = lines[-1].strip(" \t\r*_`\"'.")
+    text = re.sub(pattern, "", transcription, flags=re.MULTILINE).strip()
+    return text, "" if location.casefold() in ("none", "null", "n/a", ANYWHERE) else location
+
+
+def resolve_target(setting: str | None, ad_location: str | None) -> str | None:
+    """Return the place to filter on: the user's setting, else the ad's location."""
+    if setting:
+        return None if setting.casefold() == ANYWHERE else setting
+    return ad_location or None
+
+
 class ScreeningTools:
     """Agent tools, plus a record of what each agent run actually read."""
 
@@ -122,14 +144,22 @@ class ScreeningTools:
         ad_path: Path,
         transcribe_ad: Callable[[Path], str],
         ad_requirements: str | None = None,
+        ad_location: str | None = None,
+        location_setting: str | None = None,
     ) -> None:
         self.cv_dir = cv_dir
         self.ad_path = ad_path
         self.ad_requirements = ad_requirements
+        self.ad_location = ad_location
+        self._location_setting = location_setting
         self._transcribe_ad = transcribe_ad
         self._requested: list[str] = []
         self.ad_was_read = False
         self.cvs_read: set[str] = set()
+
+    @property
+    def target_location(self) -> str | None:
+        return resolve_target(self._location_setting, self.ad_location)
 
     def start_run(self, requested: list[str]) -> None:
         """Limit the next agent run to ``requested`` and clear what was read."""
@@ -145,11 +175,13 @@ class ScreeningTools:
 
         @tool
         def read_hiring_ad() -> str:
-            """Read the hiring ad image and return a transcription of its requirements."""
+            """Read the hiring ad and return its requirements and the target location."""
             if self.ad_requirements is None:
-                self.ad_requirements = self._transcribe_ad(self.ad_path)
+                text, self.ad_location = split_ad_location(self._transcribe_ad(self.ad_path))
+                self.ad_requirements = text
+                logger.info("Target location: %s", self.target_location or ANYWHERE)
             self.ad_was_read = True
-            return self.ad_requirements
+            return f"{self.ad_requirements}\n\nTarget location: {self.target_location or 'none'}"
 
         @tool
         def list_cv_files() -> list[str]:

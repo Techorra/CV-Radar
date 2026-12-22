@@ -93,6 +93,9 @@ class ScreeningReport(BaseModel):
     ad_filename: str
     ad_sha256: str
     ad_requirements: str | None = None
+    ad_location: str | None = Field(
+        default=None, description="Job location in the ad; empty if none, null if not read yet."
+    )
     target_location: str | None = None
     records: list[EvaluationRecord] = Field(default_factory=list)
     unreadable: dict[str, str] = Field(
